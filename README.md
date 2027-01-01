@@ -1,7 +1,5 @@
 # Volunteer Shift Hub
 
-Lab 03 extends the Lab 02 API for organizer profiles and the volunteer shifts they list. A shift's description contains the assignment and meeting details.
-
 ## Build and run
 
 Use JDK 17 or later. From the folder containing `pom.xml`, run the Maven Wrapper. Its first run downloads Maven and any missing dependencies.
