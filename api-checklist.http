@@ -4,13 +4,13 @@
 @shiftId = 1
 @unknownId = 999999
 
-### Profiles in a fresh database (200, [])
+### Fresh database: profiles have empty content and both flags true (200)
 GET {{base}}/api/profiles
 
-### Shifts in a fresh database (200, [])
-GET {{base}}/api/listings
+### Fresh database: listings have zero totals even on page 3 (200)
+GET {{base}}/api/listings?page=3&size=2
 
-### Create the river organizer (201). Set organizerId from the response.
+### Create the river organizer (201). Copy id to organizerId.
 POST {{base}}/api/profiles
 Content-Type: application/json
 
@@ -23,7 +23,7 @@ Content-Type: application/json
   ]
 }
 
-### Create a second organizer (201). Set secondOrganizerId from the response.
+### Create another organizer (201). Copy id to secondOrganizerId.
 POST {{base}}/api/profiles
 Content-Type: application/json
 
@@ -36,19 +36,46 @@ Content-Type: application/json
   ]
 }
 
-### List the organizers (200, two profile DTOs)
-GET {{base}}/api/profiles
+### Second organizer in ID order (200, page 1, two total, last true)
+GET {{base}}/api/profiles?page=1&size=1
 
-### Read by organizer ID (200, id/organizationName/email/mission/causes)
+### Read the river organizer (200)
 GET {{base}}/api/profiles/{{organizerId}}
 
-### Mixed-case organizer cause (200, one profile)
-GET {{base}}/api/profiles/search?tag=EnViRoNmEnT
+### Find the organizer by a mixed-case cause (200, one matching profile)
+GET {{base}}/api/profiles/search?tag=%20EnViRoNmEnT%20&page=0&size=1
 
-### Partial organizer cause (200, [])
-GET {{base}}/api/profiles/search?tag=environmental
+### Out-of-range profile search (200, empty content, one total)
+GET {{base}}/api/profiles/search?tag=environment&page=5&size=1
 
-### Create the river sorting shift (201). Set shiftId from the response.
+### Replace the organizer (200, same ID)
+PUT {{base}}/api/profiles/{{organizerId}}
+Content-Type: application/json
+
+{
+  "organizationName": "River Cleanup Collective",
+  "email": "river-team@example.test",
+  "mission": "Organizes cleanups and restores river habitats",
+  "causes": [
+    "environment"
+  ]
+}
+
+### Patch just the mission (200, remaining fields preserved)
+PATCH {{base}}/api/profiles/{{organizerId}}
+Content-Type: application/json
+
+{
+  "mission": "Restores habitat alongside local volunteer groups"
+}
+
+### An empty profile PATCH is valid (200)
+PATCH {{base}}/api/profiles/{{organizerId}}
+Content-Type: application/json
+
+{}
+
+### Create the shift (201). Copy id to shiftId.
 POST {{base}}/api/listings
 Content-Type: application/json
 
@@ -61,61 +88,52 @@ Content-Type: application/json
   ]
 }
 
-### List the shifts (200, one shift DTO)
-GET {{base}}/api/listings
-
-### Read by shift ID (200, id/title/description/ownerId/causeTags)
-GET {{base}}/api/listings/{{shiftId}}
-
-### Mixed-case shift tag (200, one shift)
-GET {{base}}/api/listings/search?tag=ClEaNuP
-
-### Unmatched shift tag (200, [])
-GET {{base}}/api/listings/search?tag=training
-
-### Look up the shift by organizer (200, one shift)
-GET {{base}}/api/listings/by-owner/{{organizerId}}
-
-### Existing organizer without shifts (200, [])
-GET {{base}}/api/listings/by-owner/{{secondOrganizerId}}
-
-### Replace all organizer fields (200, same id)
-PUT {{base}}/api/profiles/{{organizerId}}
+### Create another shift with the same cause (201)
+POST {{base}}/api/listings
 Content-Type: application/json
 
 {
-  "organizationName": "River Cleanup Collective",
-  "email": "river-team@example.test",
-  "mission": "Runs cleanup and habitat restoration events",
-  "causes": [
-    "environment",
-    "restoration"
+  "title": "Riverbank litter collection",
+  "description": "Saturday 09:00 at the east entrance",
+  "ownerId": {{organizerId}},
+  "causeTags": [
+    "cleanup"
   ]
 }
 
-### Change only the mission (200, other fields preserved)
-PATCH {{base}}/api/profiles/{{organizerId}}
-Content-Type: application/json
+### Read the first shift (200)
+GET {{base}}/api/listings/{{shiftId}}
 
-{
-  "mission": "Restores river habitat and organizes community cleanup days"
-}
+### List shifts in ID order (200, one result, two total)
+GET {{base}}/api/listings?page=0&size=1
 
-### Replace the shift and assign the second organizer (200, same id)
+### Find the second cleanup shift (200, one result, two total)
+GET {{base}}/api/listings/search?tag=ClEaNuP&page=1&size=1
+
+### Partial tag gives zero matches (200)
+GET {{base}}/api/listings/search?tag=clean
+
+### Read the organizer's second shift (200, two total)
+GET {{base}}/api/listings/by-owner/{{organizerId}}?page=1&size=1
+
+### Read an organizer with no shifts (200, zero total)
+GET {{base}}/api/listings/by-owner/{{secondOrganizerId}}
+
+### Replace the shift (200, same ID)
 PUT {{base}}/api/listings/{{shiftId}}
 Content-Type: application/json
 
 {
-  "title": "Riverside equipment sorting",
+  "title": "Riverside sorting shift",
   "description": "Saturday 10:00 at the east entrance",
-  "ownerId": {{secondOrganizerId}},
+  "ownerId": {{organizerId}},
   "causeTags": [
     "cleanup",
     "sorting"
   ]
 }
 
-### Change only the meeting details (200, other fields preserved)
+### Change only meeting details (200, remaining fields preserved)
 PATCH {{base}}/api/listings/{{shiftId}}
 Content-Type: application/json
 
@@ -123,13 +141,41 @@ Content-Type: application/json
   "description": "Saturday 10:30 at the east entrance"
 }
 
-### Verify the new owner (200, one shift)
-GET {{base}}/api/listings/by-owner/{{secondOrganizerId}}
+### Clear shift tags with an empty array (200)
+PATCH {{base}}/api/listings/{{shiftId}}
+Content-Type: application/json
 
-### Verify the old owner (200, [])
-GET {{base}}/api/listings/by-owner/{{organizerId}}
+{
+  "causeTags": []
+}
 
-### Incomplete organizer PUT (400)
+### Invalid organizer POST (400, short name and malformed email)
+POST {{base}}/api/profiles
+Content-Type: application/json
+
+{
+  "organizationName": " X ",
+  "email": "bad-email",
+  "mission": "Organizes riverside cleanups",
+  "causes": [
+    "environment"
+  ]
+}
+
+### Invalid listing POST (400, invalid owner ID and blank tag)
+POST {{base}}/api/listings
+Content-Type: application/json
+
+{
+  "title": "Riverside sorting shift",
+  "description": "Saturday 09:00 at the east entrance",
+  "ownerId": 0,
+  "causeTags": [
+    " "
+  ]
+}
+
+### Invalid organizer PUT (400, omitted required fields)
 PUT {{base}}/api/profiles/{{organizerId}}
 Content-Type: application/json
 
@@ -137,7 +183,7 @@ Content-Type: application/json
   "organizationName": "River Cleanup Collective"
 }
 
-### Incomplete shift PUT (400)
+### Invalid listing PUT (400, omitted required fields)
 PUT {{base}}/api/listings/{{shiftId}}
 Content-Type: application/json
 
@@ -145,7 +191,7 @@ Content-Type: application/json
   "title": "Riverside sorting shift"
 }
 
-### Explicit null for an organizer field (400)
+### Explicit null profile PATCH (400, mission field error)
 PATCH {{base}}/api/profiles/{{organizerId}}
 Content-Type: application/json
 
@@ -153,37 +199,33 @@ Content-Type: application/json
   "mission": null
 }
 
-### Explicit null for a shift field (400)
+### Explicit null shift PATCH (400, causeTags field error)
 PATCH {{base}}/api/listings/{{shiftId}}
 Content-Type: application/json
 
 {
-  "ownerId": null
+  "causeTags": null
 }
 
-### Missing organizer (404)
-GET {{base}}/api/profiles/{{unknownId}}
+### Invalid path ID (400, id parameter error)
+GET {{base}}/api/listings/0
 
-### Missing shift (404)
-GET {{base}}/api/listings/{{unknownId}}
+### Invalid page and size (400, both parameter errors)
+GET {{base}}/api/listings?page=-1&size=101
 
-### Missing organizer in owner lookup (404)
+### Invalid page type (400)
+GET {{base}}/api/profiles?page=abc
+
+### Missing required search tag (400, tag parameter error)
+GET {{base}}/api/profiles/search
+
+### Unknown owner (404)
 GET {{base}}/api/listings/by-owner/{{unknownId}}
 
-### Create a shift for an unknown organizer (404)
-POST {{base}}/api/listings
-Content-Type: application/json
+### Unknown shift (404)
+GET {{base}}/api/listings/{{unknownId}}
 
-{
-  "title": "Riverside sorting shift",
-  "description": "Saturday 09:00 at the east entrance",
-  "ownerId": {{unknownId}},
-  "causeTags": [
-    "cleanup"
-  ]
-}
-
-### Create with a conflicting organizer email (409)
+### Duplicate contact email (409)
 POST {{base}}/api/profiles
 Content-Type: application/json
 
@@ -196,12 +238,26 @@ Content-Type: application/json
   ]
 }
 
-### Restart the app with the same database before running these final reads. The mission persists (200).
+### Malformed body (400)
+POST {{base}}/api/profiles
+Content-Type: application/json
+
+{"organizationName":
+
+### Unsupported HTTP method (405)
+DELETE {{base}}/api/listings/{{shiftId}}
+
+### Unsupported content type (415)
+POST {{base}}/api/profiles
+Content-Type: text/plain
+
+plain text
+
+### Restart using the same database first. The patched profile still exists (200).
 GET {{base}}/api/profiles/{{organizerId}}
 
-### The meeting details and organizer ID persist (200)
+### The patched description and cleared tags persist (200)
 GET {{base}}/api/listings/{{shiftId}}
 
-### The owner lookup still returns the shift (200)
-GET {{base}}/api/listings/by-owner/{{secondOrganizerId}}
-
+### The owner lookup still returns the saved shifts (200)
+GET {{base}}/api/listings/by-owner/{{organizerId}}

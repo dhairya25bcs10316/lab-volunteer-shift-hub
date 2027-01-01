@@ -1,19 +1,21 @@
 package edu.sst.volunteershifthub.service;
 
 import edu.sst.volunteershifthub.dto.OrganizerProfileCreateRequest;
+import edu.sst.volunteershifthub.dto.OrganizerProfilePageResponse;
 import edu.sst.volunteershifthub.dto.OrganizerProfilePatchRequest;
 import edu.sst.volunteershifthub.dto.OrganizerProfileReplaceRequest;
 import edu.sst.volunteershifthub.dto.OrganizerProfileResponse;
 import edu.sst.volunteershifthub.entity.OrganizerProfile;
+import edu.sst.volunteershifthub.exception.DuplicateOrganizerProfileEmailException;
+import edu.sst.volunteershifthub.exception.InvalidRequestException;
+import edu.sst.volunteershifthub.exception.OrganizerProfileNotFoundException;
 import edu.sst.volunteershifthub.repository.OrganizerProfileRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -36,8 +38,8 @@ public class OrganizerProfileService {
         return save(profile);
     }
 
-    public List<OrganizerProfileResponse> findAll() {
-        return profiles.findAll().stream().map(this::toResponse).toList();
+    public OrganizerProfilePageResponse findAll(int page, int size) {
+        return toPageResponse(Pages.fetch(page, size, profiles::findAll));
     }
 
     public OrganizerProfileResponse findById(Long id) {
@@ -64,24 +66,24 @@ public class OrganizerProfileService {
         return save(profile);
     }
 
-    public List<OrganizerProfileResponse> searchByTag(String tag) {
-        return profiles.findDistinctByTag(tag.strip()).stream().map(this::toResponse).toList();
+    public OrganizerProfilePageResponse searchByTag(String tag, int page, int size) {
+        return toPageResponse(Pages.fetch(page, size, pageable -> profiles.findDistinctByTag(tag, pageable)));
     }
 
     private OrganizerProfile findProfile(Long id) {
         return profiles.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Organizer profile not found"));
+                .orElseThrow(() -> new OrganizerProfileNotFoundException(id));
     }
 
     private String availableEmail(String value, Long currentId) {
         String email = value.strip().toLowerCase(Locale.ROOT);
         if (email.length() > 254) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email exceeds 254 characters after normalization");
+            throw new InvalidRequestException("Email exceeds 254 characters after normalization");
         }
         profiles.findByEmailIgnoreCase(email)
                 .filter(profile -> !profile.getId().equals(currentId))
                 .ifPresent(profile -> {
-                    throw emailConflict();
+                    throw new DuplicateOrganizerProfileEmailException();
                 });
         return email;
     }
@@ -95,14 +97,18 @@ public class OrganizerProfileService {
             // The unique constraint also covers requests that pass the lookup at the same time.
             if (exception.getCause() instanceof ConstraintViolationException violation
                     && "23505".equals(violation.getSQLState())) {
-                throw emailConflict();
+                throw new DuplicateOrganizerProfileEmailException();
             }
             throw exception;
         }
     }
 
-    private ResponseStatusException emailConflict() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "Contact email already exists");
+    private OrganizerProfilePageResponse toPageResponse(Page<OrganizerProfile> page) {
+        Page<OrganizerProfileResponse> responses = page.map(this::toResponse);
+        boolean noMatches = responses.getTotalElements() == 0;
+        return new OrganizerProfilePageResponse(responses.getContent(), responses.getNumber(),
+                responses.getSize(), responses.getTotalElements(), responses.getTotalPages(),
+                noMatches || responses.isFirst(), responses.getNumber() >= responses.getTotalPages() - 1);
     }
 
     private OrganizerProfileResponse toResponse(OrganizerProfile profile) {

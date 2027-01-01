@@ -1,19 +1,20 @@
 package edu.sst.volunteershifthub.service;
 
 import edu.sst.volunteershifthub.dto.VolunteerShiftCreateRequest;
+import edu.sst.volunteershifthub.dto.VolunteerShiftPageResponse;
 import edu.sst.volunteershifthub.dto.VolunteerShiftPatchRequest;
 import edu.sst.volunteershifthub.dto.VolunteerShiftReplaceRequest;
 import edu.sst.volunteershifthub.dto.VolunteerShiftResponse;
 import edu.sst.volunteershifthub.entity.OrganizerProfile;
 import edu.sst.volunteershifthub.entity.VolunteerShift;
+import edu.sst.volunteershifthub.exception.OrganizerProfileNotFoundException;
+import edu.sst.volunteershifthub.exception.VolunteerShiftNotFoundException;
 import edu.sst.volunteershifthub.repository.OrganizerProfileRepository;
 import edu.sst.volunteershifthub.repository.VolunteerShiftRepository;
-import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -37,8 +38,8 @@ public class VolunteerShiftService {
         return toResponse(listings.save(listing));
     }
 
-    public List<VolunteerShiftResponse> findAll() {
-        return listings.findAll().stream().map(this::toResponse).toList();
+    public VolunteerShiftPageResponse findAll(int page, int size) {
+        return toPageResponse(Pages.fetch(page, size, listings::findAll));
     }
 
     public VolunteerShiftResponse findById(Long id) {
@@ -64,23 +65,31 @@ public class VolunteerShiftService {
         return toResponse(listings.save(listing));
     }
 
-    public List<VolunteerShiftResponse> searchByTag(String tag) {
-        return listings.findDistinctByTag(tag.strip()).stream().map(this::toResponse).toList();
+    public VolunteerShiftPageResponse searchByTag(String tag, int page, int size) {
+        return toPageResponse(Pages.fetch(page, size, pageable -> listings.findDistinctByTag(tag, pageable)));
     }
 
-    public List<VolunteerShiftResponse> findByOwnerId(Long ownerId) {
+    public VolunteerShiftPageResponse findByOwnerId(Long ownerId, int page, int size) {
         findOwner(ownerId);
-        return listings.findByOwner_Id(ownerId).stream().map(this::toResponse).toList();
+        return toPageResponse(Pages.fetch(page, size, pageable -> listings.findByOwner_Id(ownerId, pageable)));
     }
 
     private VolunteerShift findListing(Long id) {
         return listings.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Volunteer shift not found"));
+                .orElseThrow(() -> new VolunteerShiftNotFoundException(id));
     }
 
     private OrganizerProfile findOwner(Long ownerId) {
         return profiles.findById(ownerId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Organizer profile not found"));
+                .orElseThrow(() -> new OrganizerProfileNotFoundException(ownerId));
+    }
+
+    private VolunteerShiftPageResponse toPageResponse(Page<VolunteerShift> page) {
+        Page<VolunteerShiftResponse> responses = page.map(this::toResponse);
+        boolean noMatches = responses.getTotalElements() == 0;
+        return new VolunteerShiftPageResponse(responses.getContent(), responses.getNumber(),
+                responses.getSize(), responses.getTotalElements(), responses.getTotalPages(),
+                noMatches || responses.isFirst(), responses.getNumber() >= responses.getTotalPages() - 1);
     }
 
     private VolunteerShiftResponse toResponse(VolunteerShift listing) {

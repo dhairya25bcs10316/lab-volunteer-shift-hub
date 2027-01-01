@@ -1,105 +1,118 @@
 # Volunteer Shift Hub
 
-A Spring Boot REST API for organizer profiles and volunteer shifts. A shift has one organizer, and an organizer can list several shifts. The shift description is free text for the assignment and meeting details.
+Lab 03 extends the Lab 02 API for organizer profiles and the volunteer shifts they list. A shift's description contains the assignment and meeting details.
 
-## Run locally
+## Build and run
 
-Use JDK 17 or later. Open the folder containing `pom.xml`. The Maven Wrapper downloads Maven 3.9.11 on its first run.
+Use JDK 17 or later. From the folder containing `pom.xml`, run the Maven Wrapper. Its first run downloads Maven and any missing dependencies.
 
-In Windows PowerShell:
+Windows PowerShell
 
 ```powershell
 .\mvnw.cmd clean package
 java -jar target/volunteer-shift-hub-0.0.1-SNAPSHOT.jar
 ```
 
-On macOS or Linux:
+macOS or Linux
 
 ```sh
 sh ./mvnw clean package
 java -jar target/volunteer-shift-hub-0.0.1-SNAPSHOT.jar
 ```
 
-The API listens at `http://localhost:8080`. For development, run `.\mvnw.cmd spring-boot:run` on Windows or `sh ./mvnw spring-boot:run` on macOS and Linux.
+The API runs at `http://localhost:8080`.
 
 ### Database
 
-The application uses file-backed H2. Hibernate creates or updates the tables at startup. The database defaults to `data/volunteer-shift.mv.db` relative to the working directory, with local username `sa` and an empty password. Start the app from the same directory on subsequent runs to read the same records. For a separate demo database, add `--spring.datasource.url=jdbc:h2:file:./data/demo` after the JAR path and reuse that argument when restarting.
+H2 stores data in `data/volunteer-shift.mv.db` relative to the working directory. The local username is `sa` with a blank password. Hibernate creates or updates the tables on startup. Restart from the same directory to reuse the database. To run a clean demo, pass `--spring.datasource.url=jdbc:h2:file:./data/lab03-demo` after the JAR path, and reuse that option when restarting.
 
-The application uses generated numeric IDs. The database enforces unique organizer emails and a foreign key from each shift to its organizer. Organizer causes and shift cause tags are stored in separate collection tables.
+Lab 03 keeps the Lab 02 entity tables and owner relationship. Existing records can still be read. New validation applies to fields supplied in a write, so a PATCH can leave an omitted Lab 02 field in place even if it exceeds a new limit.
 
-## API routes
+## Endpoints
 
 | Method | Path | Success |
 | --- | --- | --- |
 | POST | `/api/profiles` | 201 |
-| GET | `/api/profiles` | 200 |
+| GET | `/api/profiles` | 200, page |
 | GET | `/api/profiles/{id}` | 200 |
 | PUT | `/api/profiles/{id}` | 200 |
 | PATCH | `/api/profiles/{id}` | 200 |
-| GET | `/api/profiles/search?tag={tag}` | 200 |
+| GET | `/api/profiles/search?tag={tag}` | 200, page |
 | POST | `/api/listings` | 201 |
-| GET | `/api/listings` | 200 |
+| GET | `/api/listings` | 200, page |
 | GET | `/api/listings/{id}` | 200 |
 | PUT | `/api/listings/{id}` | 200 |
 | PATCH | `/api/listings/{id}` | 200 |
-| GET | `/api/listings/search?tag={tag}` | 200 |
-| GET | `/api/listings/by-owner/{ownerId}` | 200 |
+| GET | `/api/listings/search?tag={tag}` | 200, page |
+| GET | `/api/listings/by-owner/{ownerId}` | 200, page |
 
-Both search routes use `tag` and match a complete tag regardless of case. Empty lists, searches with no matches, and existing organizers with no shifts return `[]`. Invalid input returns 400, an unknown record or organizer returns 404, and a conflicting organizer email returns 409.
+### Pagination and search
 
-## DTOs and updates
+The five collection routes accept `page` (zero-based, default `0`) and `size` (1 to 100, default `10`). Search requires a whole tag of 1 to 40 characters after trimming and ignores case. Spring Data filters and paginates in the database, ordered by generated ID ascending.
 
-| Resource | Writable fields | Additional response field |
-| --- | --- | --- |
-| Organizer profile | `organizationName`, `email`, `mission`, `causes` | `id` |
-| Volunteer shift | `title`, `description`, `ownerId`, `causeTags` | `id` |
-
-Each resource uses separate create, replace, patch, and response DTOs. `ownerId` is the organizer's numeric ID. Services map persisted entities to response DTOs.
-
-- POST and PUT require every writable field. PUT replaces the writable state and preserves the generated ID.
-- PATCH updates supplied fields and keeps omitted fields. Explicit JSON `null` returns 400 for any writable field. An empty object is accepted. Send an empty array in `causes` or `causeTags` to clear that collection.
-- PUT or PATCH can transfer a shift to another existing organizer. Omitting `ownerId` from a PATCH preserves the current owner.
-- Text fields must contain text, IDs must be positive integers, and email must be valid. Emails are stored in lowercase. Causes and cause tags are trimmed, lowercased, deduplicated, and returned in sorted order.
-- Organization names allow 120 characters, email 254, titles 160, and missions and descriptions 2,000 each. Each collection accepts up to 20 entries of up to 80 characters each. The email and tag limits also apply after lowercase normalization.
-
-## Lab example
-
-Send this JSON to `POST /api/profiles` with `Content-Type: application/json`.
+For example, after creating the sample shift, `GET /api/listings/search?tag=CLEANUP&page=0&size=1` returns a page like this.
 
 ```json
 {
-  "organizationName": "River Cleanup Collective",
-  "email": "river-team@example.test",
-  "mission": "Organizes riverside cleanups",
-  "causes": ["environment"]
+  "content": [
+    {
+      "id": 1,
+      "title": "Riverside sorting shift",
+      "description": "Saturday 09:00 at the east entrance",
+      "ownerId": 1,
+      "causeTags": ["cleanup"]
+    }
+  ],
+  "page": 0,
+  "size": 1,
+  "totalElements": 1,
+  "totalPages": 1,
+  "first": true,
+  "last": true
 }
 ```
 
-Send this JSON to `POST /api/listings` with the ID returned for the organizer.
+An out-of-range page has empty `content` and retains the matching totals. With zero matches, `totalElements` and `totalPages` are zero and both flags are true. The owner route returns a 404 for a missing organizer and an empty page for an existing organizer with zero matching shifts.
+
+### Request fields and validation
+
+| Fields | Rules |
+| --- | --- |
+| `organizationName`, `title` | Nonblank, 2 to 100 characters after trimming |
+| `mission`, `description` | Nonblank, 5 to 1,000 characters after trimming |
+| `email` | Valid email, up to 254 characters, unique ignoring case |
+| `causes`, `causeTags` | 0 to 10 entries, each nonblank and 1 to 40 characters after trimming |
+| `ownerId` | Positive integer identifying an existing organizer |
+
+POST and PUT require all editable fields. PUT preserves the generated ID. PATCH preserves omitted fields, accepts `{}` as a no-op, rejects explicit `null`, and accepts `[]` to clear a tag collection. Single-record and write responses use the same DTOs as Lab 02.
+
+Use the requests in [api-checklist.http](api-checklist.http) to create River Cleanup Collective and its Riverside sorting shift, then update one field or try each page and error case.
+
+### Errors
+
+Error responses consistently include `status`, `message`, `path`, and `errors`. The `errors` object maps field or parameter names to details. It is empty for errors such as missing records and duplicate emails.
+
+For `GET /api/listings?page=-1`, the API returns HTTP 400 with:
 
 ```json
 {
-  "title": "Riverside sorting shift",
-  "description": "Saturday 09:00 at the east entrance",
-  "ownerId": 1,
-  "causeTags": ["cleanup"]
+  "status": 400,
+  "message": "Request validation failed",
+  "path": "/api/listings",
+  "errors": { "page": "must be greater than or equal to 0" }
 }
 ```
 
-Run `GET /api/profiles/search?tag=ENVIRONMENT`, `GET /api/listings/search?tag=CLEANUP`, and `GET /api/listings/by-owner/1` using the organizer's actual ID. A PATCH to the shift's ID with `{"description":"Saturday 10:00 at the east entrance"}` changes the meeting details while preserving the title, organizer, and tags.
+The global handler logs unexpected failures on the server and returns a generic 500. Unsupported methods and media types retain 405 and 415 respectively.
 
 ## Verification
 
-[api-checklist.http](api-checklist.http) includes requests and expected outcomes for both resources. Run it in an HTTP client that supports `.http` files or copy the requests into Postman. Use a fresh demo database and update the ID variables from the creation responses.
+The project was built from a fresh ZIP extraction with the Windows Maven Wrapper and Java 25, targeting Java 17. The automated HTTP run passed 99 requests, covering valid Lab 02 operations, all five paged routes, sorting and distinct filtered totals, empty and out-of-range pages, invalid writes and parameters, duplicate emails, missing resources, malformed input, framework status codes, persistence on restart, and opening a database populated by Lab 02.
 
-The project was built from a fresh ZIP extraction using the Windows Maven Wrapper with Java 25, targeting Java 17. The packaged app passed 74 HTTP checks against a fresh H2 database.
+To run the simulated 500 test on its own in PowerShell:
 
-| Area | Result |
-| --- | --- |
-| Both resources | Created, listed, fetched, replaced, patched, and searched organizers and shifts. Responses contained the expected DTO fields and generated IDs. |
-| Updates | Full PUT preserved IDs. A one-field PATCH preserved the remaining fields. Explicit null returned 400, and empty collections cleared causes or cause tags. |
-| Lookups | Mixed-case whole tags matched distinct records. Partial or missing tags returned empty arrays. Multiple shifts could belong to one organizer. Moving a shift updated both organizers' results. |
-| Errors | Invalid inputs returned 400. Missing records and organizers returned 404. Case-insensitive duplicate emails returned 409 on create and update, including concurrent creates using the same email. |
-| Restart | A fresh JVM recovered the organizer, shifts, updated fields, tags, and ownership from the same database file. |
+```powershell
+.\mvnw.cmd '-Dtest=GlobalExceptionHandlerTest' test
+```
 
+The test simulates an unexpected service exception through Spring MVC. It checks the status and exact JSON response. A server-side stack trace for the simulated exception is expected during this test.

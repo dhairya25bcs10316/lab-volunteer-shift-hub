@@ -1,14 +1,17 @@
 package edu.sst.volunteershifthub.controller;
 
 import edu.sst.volunteershifthub.dto.VolunteerShiftCreateRequest;
+import edu.sst.volunteershifthub.dto.VolunteerShiftPageResponse;
 import edu.sst.volunteershifthub.dto.VolunteerShiftPatchRequest;
 import edu.sst.volunteershifthub.dto.VolunteerShiftReplaceRequest;
 import edu.sst.volunteershifthub.dto.VolunteerShiftResponse;
 import edu.sst.volunteershifthub.service.VolunteerShiftService;
+import edu.sst.volunteershifthub.validation.TrimmedSize;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -20,8 +23,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/listings")
@@ -40,8 +41,10 @@ public class VolunteerShiftController {
     }
 
     @GetMapping
-    public List<VolunteerShiftResponse> findAll() {
-        return service.findAll();
+    public VolunteerShiftPageResponse findAll(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.findAll(page, size);
     }
 
     @GetMapping("/{id}")
@@ -50,24 +53,30 @@ public class VolunteerShiftController {
     }
 
     @PutMapping("/{id}")
-    public VolunteerShiftResponse replace(@PathVariable @Positive Long id,
-                                          @Valid @RequestBody VolunteerShiftReplaceRequest request) {
+    public VolunteerShiftResponse replace(
+            @PathVariable @Positive Long id, @Valid @RequestBody VolunteerShiftReplaceRequest request) {
         return service.replace(id, request);
     }
 
     @PatchMapping("/{id}")
-    public VolunteerShiftResponse patch(@PathVariable @Positive Long id,
-                                        @Valid @RequestBody VolunteerShiftPatchRequest request) {
+    public VolunteerShiftResponse patch(
+            @PathVariable @Positive Long id, @Valid @RequestBody VolunteerShiftPatchRequest request) {
         return service.patch(id, request);
     }
 
     @GetMapping("/search")
-    public List<VolunteerShiftResponse> searchByTag(@RequestParam @NotBlank @Size(max = 80) String tag) {
-        return service.searchByTag(tag);
+    public VolunteerShiftPageResponse searchByTag(
+            @RequestParam @NotBlank @TrimmedSize(min = 1, max = 40) String tag,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.searchByTag(tag.strip(), page, size);
     }
 
     @GetMapping("/by-owner/{ownerId}")
-    public List<VolunteerShiftResponse> findByOwnerId(@PathVariable @Positive Long ownerId) {
-        return service.findByOwnerId(ownerId);
+    public VolunteerShiftPageResponse findByOwnerId(
+            @PathVariable @Positive Long ownerId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.findByOwnerId(ownerId, page, size);
     }
 }

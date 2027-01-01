@@ -2,9 +2,9 @@ package edu.sst.volunteershifthub.dto;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import edu.sst.volunteershifthub.validation.TrimmedSize;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
@@ -12,20 +12,20 @@ import java.util.List;
 public class OrganizerProfilePatchRequest {
 
     @JsonSetter(nulls = Nulls.FAIL)
-    @Pattern(regexp = "(?sU).*\\S.*") @Size(max = 120)
+    @TrimmedSize(min = 2, max = 100)
     private String organizationName;
 
     @JsonSetter(nulls = Nulls.FAIL)
-    @Pattern(regexp = "(?sU).*\\S.*") @Email @Size(max = 254)
+    @Size(min = 1, max = 254) @Email @TrimmedSize(min = 1, max = 254)
     private String email;
 
     @JsonSetter(nulls = Nulls.FAIL)
-    @Pattern(regexp = "(?sU).*\\S.*") @Size(max = 2000)
+    @TrimmedSize(min = 5, max = 1000)
     private String mission;
 
     @JsonSetter(nulls = Nulls.FAIL)
-    @Size(max = 20)
-    private List<@NotBlank @Size(max = 80) String> causes;
+    @Size(max = 10)
+    private List<@NotBlank @TrimmedSize(min = 1, max = 40) String> causes;
 
     public String organizationName() {
         return organizationName;

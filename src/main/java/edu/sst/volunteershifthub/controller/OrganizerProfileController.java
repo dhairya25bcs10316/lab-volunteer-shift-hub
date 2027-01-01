@@ -1,14 +1,17 @@
 package edu.sst.volunteershifthub.controller;
 
 import edu.sst.volunteershifthub.dto.OrganizerProfileCreateRequest;
+import edu.sst.volunteershifthub.dto.OrganizerProfilePageResponse;
 import edu.sst.volunteershifthub.dto.OrganizerProfilePatchRequest;
 import edu.sst.volunteershifthub.dto.OrganizerProfileReplaceRequest;
 import edu.sst.volunteershifthub.dto.OrganizerProfileResponse;
 import edu.sst.volunteershifthub.service.OrganizerProfileService;
+import edu.sst.volunteershifthub.validation.TrimmedSize;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -20,8 +23,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/profiles")
@@ -40,8 +41,10 @@ public class OrganizerProfileController {
     }
 
     @GetMapping
-    public List<OrganizerProfileResponse> findAll() {
-        return service.findAll();
+    public OrganizerProfilePageResponse findAll(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.findAll(page, size);
     }
 
     @GetMapping("/{id}")
@@ -50,19 +53,22 @@ public class OrganizerProfileController {
     }
 
     @PutMapping("/{id}")
-    public OrganizerProfileResponse replace(@PathVariable @Positive Long id,
-                                            @Valid @RequestBody OrganizerProfileReplaceRequest request) {
+    public OrganizerProfileResponse replace(
+            @PathVariable @Positive Long id, @Valid @RequestBody OrganizerProfileReplaceRequest request) {
         return service.replace(id, request);
     }
 
     @PatchMapping("/{id}")
-    public OrganizerProfileResponse patch(@PathVariable @Positive Long id,
-                                          @Valid @RequestBody OrganizerProfilePatchRequest request) {
+    public OrganizerProfileResponse patch(
+            @PathVariable @Positive Long id, @Valid @RequestBody OrganizerProfilePatchRequest request) {
         return service.patch(id, request);
     }
 
     @GetMapping("/search")
-    public List<OrganizerProfileResponse> searchByTag(@RequestParam @NotBlank @Size(max = 80) String tag) {
-        return service.searchByTag(tag);
+    public OrganizerProfilePageResponse searchByTag(
+            @RequestParam @NotBlank @TrimmedSize(min = 1, max = 40) String tag,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int size) {
+        return service.searchByTag(tag.strip(), page, size);
     }
 }
